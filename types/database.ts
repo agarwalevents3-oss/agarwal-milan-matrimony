@@ -432,6 +432,7 @@ export interface Database {
           verified_at: string | null;
           membership_plan: string | null;
           failure_reason: string | null;
+          utr_reference: string \| null;
         };
         Insert: {
           id?: string;
@@ -450,6 +451,7 @@ export interface Database {
           verified_at?: string | null;
           membership_plan?: string | null;
           failure_reason?: string | null;
+          utr_reference?: string \| null;
         };
         Update: {
           id?: string;
@@ -468,6 +470,7 @@ export interface Database {
           verified_at?: string | null;
           membership_plan?: string | null;
           failure_reason?: string | null;
+          	utr_reference?: string \| null;
         };
         Relationships: [
           {
