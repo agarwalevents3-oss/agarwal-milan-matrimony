@@ -17,6 +17,7 @@ export const metadata: Metadata = {
 export default async function PaymentPage() {
   const user = await requireUser();
 
+  // Preserve existing registration routing.
   if (user.registrationStatus === "DRAFT") {
     redirect("/register");
   }
@@ -28,8 +29,10 @@ export default async function PaymentPage() {
     redirect("/status");
   }
 
+  // Preserve existing membership plan and pricing.
   const plan = await getMembershipPlan();
 
+  // Check whether the user already submitted a UPI reference.
   const db = createAdminClient();
 
   const { data: pendingPayment, error } = await db
@@ -43,13 +46,13 @@ export default async function PaymentPage() {
     .maybeSingle();
 
   if (error) {
+    console.error("[payment] Unable to retrieve payment:", error);
     throw new Error("Unable to retrieve payment status.");
   }
 
   return (
     <div className="container-page flex justify-center py-10 sm:py-16">
       <div className="w-full max-w-2xl">
-
         <div className="rounded-card border border-line bg-surface p-6 shadow-soft sm:p-9">
 
           <h1 className="text-2xl sm:text-3xl">
@@ -81,8 +84,13 @@ export default async function PaymentPage() {
 
           <div className="mt-7">
             <PaymentPanel
+              key={pendingPayment?.utr_reference ?? "new-payment"}
               amountLabel={
-                plan.price ? formatPrice(plan.price) : null
+                plan.price &&
+                Number(plan.price.amount) > 0 &&
+                plan.price.currency === "INR"
+                  ? formatPrice(plan.price)
+                  : null
               }
               planName={plan.name}
               pendingReference={
