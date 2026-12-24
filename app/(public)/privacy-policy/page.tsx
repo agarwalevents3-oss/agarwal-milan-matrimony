@@ -22,7 +22,7 @@ export const metadata: Metadata = {
  */
 const LAST_UPDATED = "13 November 2026";
 const RETENTION_PERIOD = "6 months";
-const GRIEVANCE_OFFICER = "[GRIEVANCE OFFICER NAME AND CONTACT DETAILS – TO BE CONFIRMED]";
+const GRIEVANCE_OFFICER = "Vishal Agarwal - 9392561785";
 
 export default async function PrivacyPolicyPage() {
   const { contact } = await getSiteContent();
