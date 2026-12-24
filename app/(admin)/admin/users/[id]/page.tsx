@@ -182,35 +182,78 @@ export default async function AdminUserDetailPage({
             </div>
           </Card>
 
-          <Card>
-            <CardHeader title="Payments" />
-            {member.payments.length === 0 ? (
-              <p className="px-5 py-8 text-center text-sm text-muted sm:px-6">No payment has been attempted.</p>
+       <Card>
+  <CardHeader title="Payments" />
+
+  {member.payments.length === 0 ? (
+    <p className="px-5 py-4 text-sm text-muted">
+      No payment has been attempted.
+    </p>
+  ) : (
+    <ul className="divide-y divide-line">
+      {member.payments.map((payment) => (
+        <li
+          key={payment.id}
+          className="flex flex-wrap items-center justify-between gap-3 px-5 py-4 sm:px-6"
+        >
+          <div>
+            {payment.gateway === "manual_upi" ? (
+              <>
+                <p className="text-sm font-semibold text-ink">
+                  Manual UPI Payment
+                </p>
+
+                <p className="mt-2 text-xs text-muted">
+                  UTR / Transaction Reference
+                </p>
+
+                <p className="mt-1 text-base font-semibold text-ink">
+                  {payment.utrReference || "Not submitted"}
+                </p>
+
+                {payment.status === "INITIATED" && (
+                  <p className="mt-2 text-xs text-muted">
+                    Verify the transaction in your bank account.
+                  </p>
+                )}
+              </>
             ) : (
-              <ul className="divide-y divide-line">
-                {member.payments.map((payment) => (
-                  <li key={payment.id} className="flex flex-wrap items-center justify-between gap-3 px-5 py-4 sm:px-6">
-                    <div>
-                      <p className="text-sm font-medium text-ink">
-                        ₹{payment.amount.toLocaleString("en-IN")} {payment.currency}
-                      </p>
-                      <p className="mt-0.5 text-xs text-muted">
-                        {payment.gateway === "mock" ? "Demo gateway" : payment.gateway}
-                        {payment.gatewayPaymentId && ` · ${payment.gatewayPaymentId}`}
-                      </p>
-                      <p className="mt-0.5 text-xs text-muted">{formatDateTime(payment.createdAt)}</p>
-                    </div>
-                    <div className="flex items-center gap-2">
-                      {/* Website Improvements §6.3: demo transactions must be
-                          unmistakable — no money moved. */}
-                      {payment.gateway === "mock" && <Badge tone="warning">Demo · no money received</Badge>}
-                      <PaymentBadge status={payment.status} />
-                    </div>
-                  </li>
-                ))}
-              </ul>
+              <>
+                <p className="text-sm font-medium text-ink">
+                  ₹{payment.amount.toLocaleString("en-IN")}{" "}
+                  {payment.currency}
+                </p>
+
+                <p className="mt-0.5 text-xs text-muted">
+                  {payment.gateway === "mock"
+                    ? "Demo gateway"
+                    : payment.gateway}
+
+                  {payment.gatewayPaymentId &&
+                    ` · ${payment.gatewayPaymentId}`}
+                </p>
+              </>
             )}
-          </Card>
+
+            <p className="mt-2 text-xs text-muted">
+              {formatDateTime(payment.createdAt)}
+            </p>
+          </div>
+
+          <div className="flex items-center gap-2">
+            {payment.gateway === "mock" && (
+              <Badge tone="warning">
+                Demo · no money received
+              </Badge>
+            )}
+
+            <PaymentBadge status={payment.status} />
+          </div>
+        </li>
+      ))}
+    </ul>
+  )}
+</Card>
         </div>
       </div>
     </div>
