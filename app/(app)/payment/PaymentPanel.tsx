@@ -192,7 +192,7 @@ export function PaymentPanel({
             </p>
 
             <img
-              src="/upi-qr.webp"
+              src="/upi-qr.webp.jpeg"
               alt="Agarwal Milan Matrimony UPI payment QR code"
               className="mx-auto mt-5 w-64 max-w-full rounded-xl"
             />
@@ -208,8 +208,8 @@ export function PaymentPanel({
             </p>
 
             <a
-              href="/upi-qr.webp"
-              download="agarwal-milan-upi-qr.webp"
+              href="/upi-qr.webp.jpeg"
+              download="agarwal-milan-upi-qr.webp.jpeg"
               className="mt-3 inline-block text-sm font-medium text-primary underline"
             >
               Save QR Code
