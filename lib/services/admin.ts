@@ -139,7 +139,16 @@ export interface AdminUserDetail {
   preferences: Record<string, string | number | null> | null;
   /** Document ids only. Files are fetched through short-lived signed URLs. */
   documents: { id: string; type: Enums["document_type"]; uploadedAt: string; consentText: string | null; consentTimestamp: string | null; sizeBytes: number }[];
-  payments: { id: string; amount: number; currency: string; status: Enums["payment_status"]; gateway: string; gatewayPaymentId: string | null; createdAt: string }[];
+  payments: {
+  id: string;
+  amount: number;
+  currency: string;
+  status: Enums["payment_status"];
+  gateway: string;
+  gatewayPaymentId: string | null;
+  utrReference: string | null;
+  createdAt: string;
+}[];
 }
 
 /** The complete record for one member (PRD §12.3). Admin-only by RLS. */
@@ -161,8 +170,9 @@ export async function getAdminUserDetail(userId: string): Promise<AdminUserDetai
       .select("id, document_type, uploaded_at, consent_text, consent_timestamp, size_bytes")
       .eq("user_id", userId).order("uploaded_at", { ascending: false }),
     supabase.from("payments")
-      .select("id, amount, currency, status, gateway, gateway_payment_id, created_at")
-      .eq("user_id", userId).order("created_at", { ascending: false }),
+  .select("id, amount, currency, status, gateway, gateway_payment_id, utr_reference, created_at")
+  .eq("user_id", userId)
+  .order("created_at", { ascending: false }),
   ]);
 
   if (!registration || !profile) return null;
@@ -209,10 +219,16 @@ export async function getAdminUserDetail(userId: string): Promise<AdminUserDetai
       consentText: d.consent_text, consentTimestamp: d.consent_timestamp,
       sizeBytes: d.size_bytes,
     })),
-    payments: (payments ?? []).map((p) => ({
-      id: p.id, amount: Number(p.amount), currency: p.currency, status: p.status,
-      gateway: p.gateway, gatewayPaymentId: p.gateway_payment_id, createdAt: p.created_at,
-    })),
+   payments: (payments ?? []).map((p) => ({
+  id: p.id,
+  amount: Number(p.amount),
+  currency: p.currency,
+  status: p.status,
+  gateway: p.gateway,
+  gatewayPaymentId: p.gateway_payment_id,
+  utrReference: p.utr_reference,
+  createdAt: p.created_at,
+})),
   };
 }
 
