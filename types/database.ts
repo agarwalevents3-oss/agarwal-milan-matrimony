@@ -798,6 +798,12 @@ export interface Database {
       begin_payment_retry: { Args: { p_user_id: string }; Returns: undefined };
       check_rate_limit: { Args: { p_key: string; p_limit: number; p_window_seconds: number }; Returns: boolean };
       cleanup_expired: { Args: Record<string, never>; Returns: Json };
+      confirm_manual_payment: {
+  Args: {
+    p_payment_id: string;
+  };
+  Returns: Json;
+};
       confirm_payment: { Args: { p_payment_id: string; p_gateway_payment_id: string }; Returns: Json };
       create_draft_registration: { Args: { p_user_id: string; p_mobile: string; p_email: string; p_full_name: string; p_gender: Enums["gender"] }; Returns: Json };
       fail_payment: { Args: { p_payment_id: string; p_reason?: string | null }; Returns: undefined };
