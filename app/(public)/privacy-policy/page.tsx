@@ -21,7 +21,7 @@ export const metadata: Metadata = {
  * client confirms it.
  */
 const LAST_UPDATED = "13 November 2026";
-const RETENTION_PERIOD = "[DATA RETENTION PERIOD – TO BE CONFIRMED]";
+const RETENTION_PERIOD = "6 months";
 const GRIEVANCE_OFFICER = "[GRIEVANCE OFFICER NAME AND CONTACT DETAILS – TO BE CONFIRMED]";
 
 export default async function PrivacyPolicyPage() {
