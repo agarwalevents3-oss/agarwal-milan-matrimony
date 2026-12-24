@@ -2,181 +2,147 @@
 
 import { useState } from "react";
 import { useRouter } from "next/navigation";
-import { ShieldCheck, CreditCard } from "lucide-react";
+import { ShieldCheck, CheckCircle2 } from "lucide-react";
 import { apiPost } from "@/lib/api/client";
-import { BRAND_NAME } from "@/lib/utils/contact";
 import { Button } from "@/components/ui/Button";
 import { Alert } from "@/components/ui/Alert";
 
-interface CreatedOrder {
-  paymentId: string; orderId: string; amount: number; amountInPaise: number;
-  currency: string; gateway: string; publicKey: string | null;
-}
-
-interface RazorpaySuccess {
-  razorpay_payment_id: string;
-  razorpay_order_id: string;
-  razorpay_signature: string;
-}
-
-interface RazorpayCheckout {
-  open(): void;
-  on(event: "payment.failed", handler: () => void): void;
-}
-
-declare global {
-  interface Window {
-    Razorpay?: new (options: Record<string, unknown>) => RazorpayCheckout;
-  }
-}
-
-const RAZORPAY_SCRIPT = "https://checkout.razorpay.com/v1/checkout.js";
-
-/** Loads Razorpay Checkout once, on demand — never for demo payments. */
-function loadRazorpay(): Promise<boolean> {
-  if (window.Razorpay) return Promise.resolve(true);
-  return new Promise((resolve) => {
-    const script = document.createElement("script");
-    script.src = RAZORPAY_SCRIPT;
-    script.async = true;
-    script.onload = () => resolve(Boolean(window.Razorpay));
-    script.onerror = () => resolve(false);
-    document.body.appendChild(script);
-  });
-}
-
-/**
- * Payment (PRD §6, §20.2, Website Improvements §6.1E, §6.3).
- *
- * The member must tick the (initially unticked) policy checkbox before paying;
- * /api/payment/create checks it again. Whichever gateway is active, the result
- * goes through the same server-side /api/payment/verify — a success reported
- * by the browser is never enough on its own.
- *
- *   demo     — a simulated checkout signed by the server. No money moves, and
- *              the page says so.
- *   razorpay — Razorpay Checkout opened on the server-created order. Inert
- *              until PAYMENT_MODE=razorpay and the keys are configured.
- */
 export function PaymentPanel({
-  amountLabel, planName, demo, unavailableReason,
+  amountLabel,
+  planName,
+  pendingReference = null,
 }: {
-  /** Formatted total, or null when the price is not configured. */
   amountLabel: string | null;
   planName: string;
-  demo: boolean;
-  /** Set when payment cannot be taken right now. */
-  unavailableReason: string | null;
+  pendingReference?: string | null;
 }) {
   const router = useRouter();
+
   const [error, setError] = useState<string | null>(null);
-  const [notice, setNotice] = useState<string | null>(null);
   const [accepted, setAccepted] = useState(false);
-  const [stage, setStage] = useState<"idle" | "creating" | "paying" | "verifying">("idle");
+  const [utr, setUtr] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [submittedReference, setSubmittedReference] =
+    useState<string | null>(pendingReference);
 
-  const busy = stage !== "idle";
-  const canPay = !unavailableReason && accepted && !busy;
+  const reference = submittedReference || pendingReference;
 
-  async function verifyAndContinue(paymentId: string, gatewayPaymentId: string, signature: string) {
-    setStage("verifying");
-    await apiPost("/api/payment/verify", { paymentId, gatewayPaymentId, signature });
-    // /status sends a member with incomplete personal details to the
-    // mandatory form first (Website Improvements §3).
-    router.replace("/status");
-    router.refresh();
-  }
+  const validUtr = /^[A-Z0-9]{6,40}$/.test(
+    utr.trim().toUpperCase()
+  );
 
-  function fail(e: unknown) {
-    setError(e instanceof Error ? e.message : "The payment could not be completed.");
-    setStage("idle");
-  }
+  const canSubmit =
+    accepted && validUtr && !busy && !!amountLabel;
 
-  async function payWithRazorpay(order: CreatedOrder) {
-    if (!order.publicKey || !(await loadRazorpay()) || !window.Razorpay) {
-      throw new Error("The payment window could not be opened. Please check your connection and try again.");
-    }
+  async function submitPayment() {
+    if (!canSubmit) return;
 
-    const checkout = new window.Razorpay({
-      key: order.publicKey,
-      order_id: order.orderId,
-      amount: order.amountInPaise,
-      currency: order.currency,
-      name: BRAND_NAME,
-      description: planName,
-      theme: { color: "#C2255C" }, // --color-primary
-      handler: (response: RazorpaySuccess) => {
-        // The order id Razorpay echoes back is ignored: the server verifies
-        // against the order it created and stored.
-        verifyAndContinue(order.paymentId, response.razorpay_payment_id, response.razorpay_signature)
-          .catch(fail);
-      },
-      modal: {
-        ondismiss: () => {
-          setNotice("The payment window was closed before the payment was completed. You can try again when you are ready.");
-          setStage("idle");
-        },
-      },
-    });
-    checkout.on("payment.failed", () => {
-      setError("The payment did not go through. You can try again, or use a different payment method.");
-    });
-    setStage("paying");
-    checkout.open();
-  }
-
-  async function pay() {
     setError(null);
-    setNotice(null);
+    setBusy(true);
+
     try {
-      setStage("creating");
-      const order = await apiPost<CreatedOrder>("/api/payment/create", { acceptedPolicies: true });
+      const normalizedUtr = utr.trim().toUpperCase();
 
-      if (order.gateway === "razorpay") {
-        await payWithRazorpay(order);
-        return;
-      }
+      await apiPost("/api/payment/manual", {
+        utrReference: normalizedUtr,
+        acceptedPolicies: true,
+      });
 
-      setStage("paying");
-      const simulated = await apiPost<{ paymentId: string; signature: string }>(
-        "/api/payment/mock-checkout", { orderId: order.orderId },
-      );
-      await verifyAndContinue(order.paymentId, simulated.paymentId, simulated.signature);
+      setSubmittedReference(normalizedUtr);
+      router.refresh();
+
     } catch (e) {
-      fail(e);
+      setError(
+        e instanceof Error
+          ? e.message
+          : "Unable to submit payment details. Please try again."
+      );
+    } finally {
+      setBusy(false);
     }
   }
 
-  const label =
-    stage === "creating" ? "Starting…"
-    : stage === "paying" ? "Processing payment…"
-    : stage === "verifying" ? "Confirming…"
-    : amountLabel ? `Pay ${amountLabel}` : "Pay";
+  if (reference) {
+    return (
+      <div className="rounded-card border border-line bg-canvas p-6 text-center">
+        <CheckCircle2
+          className="mx-auto mb-4 h-12 w-12 text-success"
+          aria-hidden
+        />
+
+        <h2 className="text-xl font-semibold text-ink">
+          Payment Reference Submitted
+        </h2>
+
+        <p className="mt-3 text-sm text-body">
+          Your payment details have been submitted successfully.
+          Our team will verify your transaction.
+        </p>
+
+        <p className="mt-4 text-sm font-medium">
+          Reference: {reference}
+        </p>
+
+        <p className="mt-3 text-sm text-muted">
+          Please do not make another payment while verification
+          is pending.
+        </p>
+
+        <div className="mt-5">
+          <Button
+            onClick={() => router.refresh()}
+            variant="secondary"
+          >
+            Check Payment Status
+          </Button>
+        </div>
+      </div>
+    );
+  }
+
+  if (!amountLabel) {
+    return (
+      <Alert tone="warning" title="Payment unavailable">
+        The membership price has not been configured.
+        Please contact our team.
+      </Alert>
+    );
+  }
 
   return (
     <div className="flex flex-col gap-5">
-      {error && <Alert tone="danger">{error}</Alert>}
-      {notice && <Alert tone="info">{notice}</Alert>}
 
-      {unavailableReason ? (
-        <Alert tone="warning" title="Online payment is not available">
-          {unavailableReason}
-        </Alert>
-      ) : demo ? (
-        <Alert tone="warning" title="Test mode">
-          No real payment gateway is connected yet, so this simulates a successful
-          payment. No money is taken.
-        </Alert>
-      ) : null}
+      {error && <Alert tone="danger">{error}</Alert>}
 
       <div className="rounded-card border border-line bg-canvas p-5 text-sm">
-        <p className="font-medium text-ink">Payment conditions</p>
+        <p className="font-medium text-ink">
+          Payment conditions
+        </p>
+
         <ul className="mt-2 list-disc space-y-1.5 pl-5 text-body">
-          <li>The price, validity, benefits and contact rules above apply to this membership.</li>
-          <li>Your profile goes to our verification team once the payment is confirmed. Membership benefits begin only after our team verifies your profile.</li>
-          <li>Refunds and cancellations are handled under our Refund &amp; Cancellation Policy.</li>
+          <li>
+            The price, validity, benefits and contact rules
+            above apply to this membership.
+          </li>
+
+          <li>
+            Your profile will be sent for verification
+            once our team confirms your payment.
+          </li>
+
+          <li>
+            Membership benefits begin only after our team
+            verifies your profile.
+          </li>
+
+          <li>
+            Refunds and cancellations are handled under
+            our Refund &amp; Cancellation Policy.
+          </li>
         </ul>
 
         <label className="mt-4 flex cursor-pointer items-start gap-3 rounded-xl border border-line bg-surface p-4">
+
           <input
             type="checkbox"
             checked={accepted}
@@ -184,28 +150,118 @@ export function PaymentPanel({
             disabled={busy}
             className="mt-0.5 h-4 w-4 shrink-0 accent-primary"
           />
+
           <span className="text-body">
             I have read and agree to the{" "}
-            <a href="/terms" target="_blank" rel="noopener" className="font-medium text-primary underline underline-offset-2">
+            <a
+              href="/terms"
+              target="_blank"
+              rel="noopener"
+              className="font-medium text-primary underline underline-offset-2"
+            >
               Terms &amp; Conditions
             </a>{" "}
             and{" "}
-            <a href="/refund-policy" target="_blank" rel="noopener" className="font-medium text-primary underline underline-offset-2">
+            <a
+              href="/refund-policy"
+              target="_blank"
+              rel="noopener"
+              className="font-medium text-primary underline underline-offset-2"
+            >
               Refund &amp; Cancellation Policy
             </a>.
           </span>
+
         </label>
       </div>
 
-      <Button size="lg" onClick={pay} disabled={!canPay}>
-        <CreditCard className="h-4 w-4" aria-hidden />
-        {label}
-      </Button>
+      {accepted && (
+        <>
+          <div className="rounded-card border border-line bg-surface p-6 text-center">
+
+            <h2 className="text-xl font-semibold text-ink">
+              Pay using UPI
+            </h2>
+
+            <p className="mt-2 text-sm text-muted">
+              {planName}
+            </p>
+
+            <p className="mt-3 text-3xl font-bold text-primary">
+              {amountLabel}
+            </p>
+
+            <img
+              src="/upi-qr.webp"
+              alt="Agarwal Milan Matrimony UPI payment QR code"
+              className="mx-auto mt-5 w-64 max-w-full rounded-xl"
+            />
+
+            <p className="mt-4 text-sm text-body">
+              Scan the QR code using PhonePe, Google Pay,
+              Paytm or any supported UPI application.
+            </p>
+
+            <p className="mt-2 text-xs text-muted">
+              Please verify the beneficiary name and pay
+              the exact membership amount shown above.
+            </p>
+
+            <a
+              href="/upi-qr.webp"
+              download="agarwal-milan-upi-qr.webp"
+              className="mt-3 inline-block text-sm font-medium text-primary underline"
+            >
+              Save QR Code
+            </a>
+
+          </div>
+
+          <div>
+            <label
+              htmlFor="utr"
+              className="mb-2 block text-sm font-medium text-ink"
+            >
+              UTR / Transaction Reference Number
+            </label>
+
+            <input
+              id="utr"
+              type="text"
+              value={utr}
+              onChange={(e) => setUtr(e.target.value)}
+              placeholder="Enter your transaction reference"
+              maxLength={40}
+              disabled={busy}
+              autoComplete="off"
+              className="w-full rounded-xl border border-line bg-surface px-4 py-3 text-sm"
+            />
+
+            <p className="mt-2 text-xs text-muted">
+              Enter the reference number displayed in your
+              UPI application after successful payment.
+            </p>
+          </div>
+
+          <Button
+            size="lg"
+            onClick={submitPayment}
+            disabled={!canSubmit}
+          >
+            {busy ? "Submitting..." : "Submit Payment Reference"}
+          </Button>
+        </>
+      )}
 
       <p className="flex items-center justify-center gap-1.5 text-center text-xs text-muted">
-        <ShieldCheck className="h-3.5 w-3.5 shrink-0" aria-hidden />
-        Every payment is verified on our servers before your profile advances.
+        <ShieldCheck
+          className="h-3.5 w-3.5 shrink-0"
+          aria-hidden
+        />
+        Your payment will be manually verified before
+        your profile advances.
       </p>
+
     </div>
   );
 }
