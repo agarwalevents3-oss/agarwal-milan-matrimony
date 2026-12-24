@@ -11,6 +11,7 @@ import { DetailList } from "@/components/profile/DetailList";
 import { DocumentViewer } from "@/components/admin/DocumentViewer";
 import { MemberActions } from "@/components/admin/MemberActions";
 import { Alert } from "@/components/ui/Alert";
+import ManualPaymentActions from "./ManualPaymentActions";
 
 export const metadata: Metadata = { title: "Member", robots: { index: false } };
 
@@ -211,11 +212,18 @@ export default async function AdminUserDetailPage({
                   {payment.utrReference || "Not submitted"}
                 </p>
 
-                {payment.status === "INITIATED" && (
-                  <p className="mt-2 text-xs text-muted">
-                    Verify the transaction in your bank account.
-                  </p>
-                )}
+               {payment.status === "INITIATED" &&
+  payment.utrReference &&
+  member.paymentStatus !== "SUCCESS" &&
+  member.status === "PAYMENT_PENDING" && (
+    <>
+      <p className="mt-2 text-xs text-muted">
+        Verify the transaction in your bank account.
+      </p>
+
+      <ManualPaymentActions paymentId={payment.id} />
+    </>
+  )}
               </>
             ) : (
               <>
